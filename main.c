@@ -140,10 +140,12 @@ void renderfield(field *face) {
   printf("0b%b", face->left);
   cpos(face->ghx, face->ghy - 2);
   printf("pxy: %d %d gpxy: %d %d rpxy: %d %d ", face->px, face->py, face->gpx, face->gpy, ( face->px - face->rpx ), (face->py - face->rpy ) );
+  #ifdef DEBUG   
   cpos(5, face->ghy + face->gheight + 2);
   printf("OF char: %c CF char: %c lbuf: %s addr: %p", sg_openfield(face, face->gpx, face->gpy), face->colorfield[face->gpy * face->gwidth + face->gpx], face->lbuf, &face->openfield[face->gpy * face->gwidth + face->gpx]);
   cpos(5, face->ghy + face->gheight + 3);
   printf("opcond: %d and: %02X or: %02X xor: %02X", face->opcond, face->and, face->or, face->xor);
+  #endif
   // printf("Aint no way: %8s ", face->sbuf);
   for (int row = 0; row < face->gheight; row++) {
     cpos(face->ghx, face->ghy + row);
@@ -234,15 +236,15 @@ void player(field *face) {
     
     // Handle escape sequences (arrow keys)
     if (ch == 27) {
-        ch = read_escape_sequence();
-        if (ch == '\0') {
-            // ESC key pressed (not an arrow key)
-            face->insertmode = !face->insertmode;
+        int arrow = read_escape_sequence();
+        if (arrow != '\0') {
+            ch = arrow;
+        } else {
             return;
         }
     }
     
-    if (!face->insertmode) {
+    // if (!face->insertmode) {
         // Normal mode (navigation and commands)
         switch (ch) {
             // Movement
@@ -260,17 +262,17 @@ void player(field *face) {
                 break;
             
             // Line navigation
-            case '0':
-                face->px = face->ghx;
-                break;
+            // case '0':
+            //     face->px = face->ghx;
+            //     break;
             case '$':
                 face->px = face->ghx + (face->gwidth - 1);
                 break;
             
             // Commands
-            case 'i':
-                face->insertmode = true;
-                break;
+            // case 'i':
+            //     face->insertmode = true;
+            //     break;
             case 'q':
                 face->runcond = 0;
                 break;
@@ -283,53 +285,57 @@ void player(field *face) {
                 ch = sg_openfield(face, face->gpx, face->gpy);
                 ss_openfield(face, face->gpx, face->gpy, (ch == '1') ? '0' : '1');
                 break;
+            case '0':
             case '1':
-                // Set cell to '1' and move right
-                ss_openfield(face, face->gpx, face->gpy, '1');
-                if (face->px < face->gmx)
-                    face->px++;
-                break;
-            case 'r':
-                // Reserved for future use
-                break;
-            default:
-                break;
-        }
-    } else {
-        // Insert mode (editing)
-        switch (ch) {
-            case 'h':
-                move_cursor(face, -1, 0);
-                break;
-            case 'j':
-                move_cursor(face, 0, 1);
-                break;
-            case 'k':
-                move_cursor(face, 0, -1);
-                break;
-            case 'l':
-                move_cursor(face, 1, 0);
-                break;
-            default:
-                // Insert character at current position
+            case '2':
+            case '3':
+            case '4':
+            case '5':
+            case '6':
+            case '7':
+            case '8':
+            case '9':
+            case 'a':
+            case 'b':
+            case 'c':
+            case 'd':
+            case 'e':
+            case 'f':
+                // Write hex/operator char to current cell and advance cursor
                 ss_openfield(face, face->gpx, face->gpy, ch);
                 if (face->px < face->gmx)
                     face->px++;
                 break;
+            case '&':
+            case '|':
+            case '^':
+            case '>':
+            case '<':
+                ss_openfield(face, 12, 1, ch);
+                break;
+            // case 'r':
+            //     // Reserved for future use
+            //     break;
+            default:
+                break;
         }
-    }
-    
     indexify(face);
 }
+// }
 
 
 int gameloop(field *face) {
     enable_raw_mode();   // switch terminal into raw mode so input/output behave character-by-character
     while (face->runcond == 1) {
+      // player(face); 
       char centstat= sg_openfield(face, 12, 1);
       fgcolor(BLACK);
       bgcolor(YELLOW);
-      cpos(60, face->ghy + face->gheight + 4);
+      // cpos(60, face->ghy + face->gheight + 0);
+      // cpos(face->ghx1, face->ghy + face->gheight + 0);
+
+      renderfield(face);
+      cpos(face->ghx + 8, face->ghy - 1);
       switch (centstat) {
         case '&':
           face->opcond = 1;
@@ -363,6 +369,7 @@ int gameloop(field *face) {
           printf("RIGHT SHIFT MODE");
         default:
           // face->and = 0x00;
+          printf("NO OP MODE");
           face->opcond = 0;
         break;
       }
@@ -371,7 +378,7 @@ int gameloop(field *face) {
       charcopy( face, 0, 0, face->lbuf, face->left);
       chome();
       bgcolor(LIGHTCYAN);
-      renderfield(face);
+      // renderfield(face);
       cpos(face->px, face->py);
       fgcolor(BLUE);
       bgcolor(WHITE);
@@ -522,13 +529,15 @@ void charcopy(field *face,  int x, int y, char *buf, unsigned char value) {
     }
 }
 
-
-
 int main() {
+    #ifdef DEBUG 
     LOG("Starting BitSweeper..%d", 12 );
+    #endif
     field face = setfield(37, 3);
     datacols(&face, 3);
-    outfield(&face, "outfield.txt");
     gameloop(&face);
+    #if DEBUG 
+    outfield(&face, "outfield.txt");
+    #endif 
     return 0;           // exit the program with success status
 }
