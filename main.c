@@ -8,31 +8,15 @@
 
 #define LOG(fmt, ...)  fprintf(stderr, "[LOG] " fmt "\n", ##__VA_ARGS__)
 
-// #define BLACK        0x00, 0x00, 0x00
-// #define BLUE         0x00, 0x00, 0xAA
-// #define GREEN        0x00, 0xAA, 0x00
-// #define CYAN         0x00, 0xAA, 0xAA
-// #define RED          0xAA, 0x00, 0x00
-// #define MAGENTA      0xAA, 0x00, 0xAA
-// #define BROWN        0xAA, 0x55, 0x00
-// #define LIGHTGRAY    0xAA, 0xAA, 0xAA
-// #define DARKGRAY     0x55, 0x55, 0x55
-// #define LIGHTBLUE    0x55, 0x55, 0xFF
-// #define LIGHTGREEN   0x55, 0xFF, 0x55
-// #define LIGHTCYAN    0x55, 0xFF, 0xFF
-// #define LIGHTRED     0xFF, 0x55, 0x55
-// #define LIGHTMAGENTA 0xFF, 0x55, 0xFF
-// #define YELLOW       0xFF, 0xFF, 0x55
-// #define WHITE        0xFF, 0xFF, 0xFF 
-
 typedef struct {
     struct winsize win;
     const int gwidth, gheight; // width and height of the game field
+    const int xpercent, ypercent; //positioning of the gameboard
     int winwidth, winheight;
-    int px, py, gpx, gpy, rpy, rpx; // global coordinates (px, py) and game coordinates (x, y)
+    int gpx, gpy, lpx, lpy, rpy, rpx; // global coordinates (gpx, gpy) and game coordinates (x, y)
     int ghx, ghy, gmx, gmy, ghx1, ghx2; // home coords and max coords
     int runcond, opcond;
-    bool insertmode;
+    bool insertmode, endclear;
     unsigned char left, right, and, or, xor;
     unsigned char lbuf[33], rbuf[33], abuf[33], sbuf[33];
     char *openfield; // pointer to the open field array
@@ -42,7 +26,7 @@ typedef struct {
 } field;
 
 void outfield(field *face, const char *filename);
-struct winsize getwin();
+// struct winsize getwin();
 void ss_openfield(field *face, int x, int y, char value);
 void ss_colorfield(field *face, int x, int y, char value);
 void simple_set_1d(field *face, int xypos, char value);
@@ -111,39 +95,32 @@ char simple_get_1d(field *face, int xypos) {
     return '\0'; // Return null character if out of bounds
 }
 
-void renderfield(field *face) {
-  // struct winsize w;
-  // ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
-  // face->ghx = (w.ws_col / 2) - (face->gwidth / 2);
-  // // face->px = (w.ws_col / 2) - (face->gwidth / 2);
-  // face->ghy = (w.ws_row / 2) - (face->gheight / 2);
-  // // face->py = (w.ws_row / 2) - (face->gheight / 2);
-  // face->ghx1 = face->ghx + 14;
-  // face->ghx2 = face->ghx + 26;        
-  // face->gmx = 24 + face->ghx;
-  // face->gmy = face->ghy + (face->gheight - 1);
-  // // face->gpx = 0;
-  // // face->gpy = 0;
-  // face->winwidth = w.ws_col;
-  // face->winheight = w.ws_row;
-  // 
+void winpos(field *face) {
   struct winsize w = getwin();
   if (w.ws_col != face->winwidth || w.ws_row != face->winheight) {
     clearterm();
+    face->win = w;
     face->winwidth = w.ws_col;
     face->winheight = w.ws_row;
-    face->ghx = (w.ws_col / 2) - (face->gwidth / 2);
-    // face->px = (w.ws_col / 2) - (face->gwidth / 2);
-    face->ghy = (w.ws_row / 2) - (face->gheight / 2);
-    // face->py = (w.ws_row / 2) - (face->gheight / 2);
+    face->ghx = (face->win.ws_col / (100/ face->xpercent)) - (face->gwidth / 2),
+    face->ghy = (face->win.ws_row / (100/ face->ypercent)) - (face->gheight / 2),
+    // .gpx = (face.win.ws_col / (100/ face.xpercent)) - (face.gwidth / 2),
+    // .gpy = (face.win.ws_row / (100/ face.ypercent)) - (face.gheight / 2),
+    // face->ghx = (w.ws_col / 2) - (face->gwidth / 2);
+    // face->gpx = (w.ws_col / 2) - (face->gwidth / 2);
+    // face->ghy = (w.ws_row / 4) - (face->gheight / 2);
+    // face->gpy = (w.ws_row / 2) - (face->gheight / 2);
     face->ghx1 = face->ghx + 14;
     face->ghx2 = face->ghx + 26;        
     face->gmx = 24 + face->ghx;
     face->gmy = face->ghy + (face->gheight - 1);
-    face->px = face->ghx + face->gpx;
-    face->py = face->ghy + face->gpy;
+    face->gpx = face->ghx + face->lpx;
+    face->gpy = face->ghy + face->lpy;
   }
+}
 
+void renderfield(field *face) {
+  winpos(face);
   clearcolor();
   fgcolor(BLUE);
   bgcolor(BLUE);
@@ -173,10 +150,10 @@ void renderfield(field *face) {
   cpos(face->ghx, face->ghy);
   printf("0b%b", face->left);
   cpos(face->ghx, face->ghy - 2);
-  printf("pxy: %d %d gpxy: %d %d rpxy: %d %d ", face->px, face->py, face->gpx, face->gpy, ( face->px - face->rpx ), (face->py - face->rpy ) );
+  printf("pxy: %d %d gpxy: %d %d rpxy: %d %d ", face->gpx, face->gpy, face->lpx, face->lpy, ( face->gpx - face->rpx ), (face->gpy - face->rpy ) );
   #ifdef DEBUG   
   cpos(5, face->ghy + face->gheight + 2);
-  printf("OF char: %c CF char: %c lbuf: %s addr: %p", sg_openfield(face, face->gpx, face->gpy), face->colorfield[face->gpy * face->gwidth + face->gpx], face->lbuf, &face->openfield[face->gpy * face->gwidth + face->gpx]);
+  printf("OF char: %c CF char: %c lbuf: %s addr: %p", sg_openfield(face, face->lpx, face->lpy), face->colorfield[face->lpy * face->gwidth + face->lpx], face->lbuf, &face->openfield[face->lpy * face->gwidth + face->lpx]);
   cpos(5, face->ghy + face->gheight + 3);
   printf("opcond: %d and: %02X or: %02X xor: %02X", face->opcond, face->and, face->or, face->xor);
   #endif
@@ -225,14 +202,43 @@ void renderfield(field *face) {
   }
   fgcolor(BLACK);
   bgcolor(YELLOW);
-  if (face->insertmode) {
-    cpos(face->ghx, face->ghy - 2);
-    printf("INSERT MODE");
+
+
+  cpos(face->ghx + 8, face->ghy - 1);
+  switch (face->opcond) {
+    case 1:
+      // cpos(face->ghx + 8, face->ghy - 1);
+      printf("AND MODE");
+      // ss_openfield(face, 12, 1, '&');
+    break;
+    case 2:
+      printf("OR MODE");
+      // ss_openfield(face, 12, 1, '|')  ;
+    break;
+    case 3:
+      printf("XOR MODE");
+      // ss_openfield(face, 12, 1, '^');
+    break;
+    case 4:
+      printf("NOT MODE");
+      // ss_openfield(face, 12, 1, '~');
+    break;
+    case 5:
+      printf("LEFT SHIFT MODE");
+      // ss_openfield(face, 12, 1, '<');
+    break;
+    case 6:
+      printf("RIGHT SHIFT MODE");
+      // ss_openfield(face, 12, 1, '>');
+    break;
+    default:
+      printf("NO OP MODE");
+    break;
+  }
   // } else {
   //   bgcolor(BLACK);
   //   cpos(face->ghx-2, face->ghy + face->gheight + 2);
   //   printf("NORMAL MODE");
- }
 }
 
 // Helper function to read escape sequences (arrow keys, etc.)
@@ -253,16 +259,16 @@ char read_escape_sequence(void) {
 
 // Helper function to move cursor with bounds checking
 void move_cursor(field *face, int dx, int dy) {
-    int new_px = face->px + dx;
-    int new_py = face->py + dy;
+    int new_px = face->gpx + dx;
+    int new_py = face->gpy + dy;
     #ifdef DEBUG 
-    face->px = new_px;
-    face->py = new_py;
+    face->gpx = new_px;
+    face->gpy = new_py;
     #else 
     if (new_px >= face->ghx && new_px <= face->gmx)
-        face->px = new_px;
+        face->gpx = new_px;
     if (new_py >= face->ghy && new_py <= face->gmy)
-        face->py = new_py;
+        face->gpy = new_py;
     #endif  
 }
 
@@ -301,10 +307,10 @@ void player(field *face) {
             
             // Line navigation
             // case '0':
-            //     face->px = face->ghx;
+            //     face->gpx = face->ghx;
             //     break;
             case '$':
-                face->px = face->ghx + (face->gwidth - 1);
+                face->gpx = face->ghx + (face->gwidth - 1);
                 break;
             
             // Commands
@@ -315,13 +321,13 @@ void player(field *face) {
                 face->runcond = 0;
                 break;
             case 'm':
-                face->rpx = face->px;
-                face->rpy = face->py;
+                face->rpx = face->gpx;
+                face->rpy = face->gpy;
                 break;
             case '`':
                 // Toggle current cell between '0' and '1'
-                ch = sg_openfield(face, face->gpx, face->gpy);
-                ss_openfield(face, face->gpx, face->gpy, (ch == '1') ? '0' : '1');
+                ch = sg_openfield(face, face->lpx, face->lpy);
+                ss_openfield(face, face->lpx, face->lpy, (ch == '1') ? '0' : '1');
                 break;
             case '0':
             case '1':
@@ -340,16 +346,28 @@ void player(field *face) {
             case 'e':
             case 'f':
                 // Write hex/operator char to current cell and advance cursor
-                ss_openfield(face, face->gpx, face->gpy, ch);
-                if (face->px < face->gmx)
-                    face->px++;
+                ss_openfield(face, face->lpx, face->lpy, ch);
+                if (face->gpx < face->gmx)
+                    face->gpx++;
                 break;
             case '&':
+                face->opcond = 1;
+                break;
             case '|':
+                face->opcond = 2;
+                break;
             case '^':
+                face->opcond = 3;
+                break;
             case '>':
+                face->opcond = 6;
+                break;
             case '<':
-                ss_openfield(face, 12, 1, ch);
+                face->opcond = 5;
+                break;
+            case '~':
+                face->opcond = 4;
+                // ss_openfield(face, 12, 1, ch);
                 break;
             // case 'r':
             //     // Reserved for future use
@@ -366,67 +384,63 @@ int gameloop(field *face) {
     enable_raw_mode();   // switch terminal into raw mode so input/output behave character-by-character
     while (face->runcond == 1) {
       // player(face); 
-      char centstat= sg_openfield(face, 12, 1);
+      // char centstat= sg_openfield(face, 12, 1);
       fgcolor(BLACK);
       bgcolor(YELLOW);
       // cpos(60, face->ghy + face->gheight + 0);
       // cpos(face->ghx1, face->ghy + face->gheight + 0);
-
-      renderfield(face);
-      cpos(face->ghx + 8, face->ghy - 1);
-      switch (centstat) {
-        case '&':
-          face->opcond = 1;
-          face->and = face->left & face->right;
-          printf("AND MODE");
-        break;
-        case '|':
-          face->opcond = 2;
-          face->and = face->left | face->right;
-          printf("OR MODE");
-        break;
-        case '^':
-          face->opcond = 3;
-          face->and = face->left ^ face->right;
-          printf("XOR MODE");
-        break;
-        case '~':
-          face->opcond = 4;
-          face->and = ~(face->left);
-          // cpos(face->ghx1 + 3, face->ghy + 1);
-          printf("NOT MODE");
-        break;
-        case '<':
-          face->opcond = 5;
-          face->and = face->left << face->right;
-          printf("LEFT SHIFT MODE");
-        break;
-        case '>':
-          face->opcond = 6;
-          face->and = face->left >> face->right;
-          printf("RIGHT SHIFT MODE");
-        default:
-          // face->and = 0x00;
-          printf("NO OP MODE");
-          face->opcond = 0;
-        break;
-      }
+      // 
       
-      charcopy( face, (face->ghx1 - face->ghx), 0, face->rbuf, face->right);
-      charcopy( face, 0, 0, face->lbuf, face->left);
+    switch (face->opcond) {
+      case 1:
+        // cpos(face->ghx + 8, face->ghy - 1);
+        // printf("AND MODE");
+        ss_openfield(face, 12, 1, '&');
+        face->and = face->left & face->right;
+      break;
+      case 2:
+        ss_openfield(face, 12, 1, '|')  ;
+        face->and = face->left | face->right;
+      break;
+      case 3:
+        ss_openfield(face, 12, 1, '^');
+        face->and = face->left ^ face->right;
+      break;
+      case 4:
+        ss_openfield(face, 12, 1, '~');
+        face->and = ~face->left;
+      break;
+      case 5:
+        ss_openfield(face, 12, 1, '<');
+        face->and = face->left << face->right;
+      break;
+      case 6:
+        ss_openfield(face, 12, 1, '>');
+        face->and = face->left >> face->right;
+      break;
+      default:
+      break;
+    }
+
+      charcopy(face, (face->ghx2 - face->ghx), 0, face->abuf, face->and);
+      
+      renderfield(face);
       chome();
       bgcolor(LIGHTCYAN);
       // renderfield(face);
-      cpos(face->px, face->py);
+      cpos(face->gpx, face->gpy);
       fgcolor(BLUE);
       bgcolor(WHITE);
       clearcolor();
       player(face);
       scrape(face, (face->ghx1 - face->ghx), 0, &face->right);
       scrape(face, 0, 0, &face->left);
-      if (face->opcond != 0) {
-      charcopy(face, (face->ghx2 - face->ghx), 0, face->abuf, face->and);
-      }
+      charcopy( face, (face->ghx1 - face->ghx), 0, face->rbuf, face->right);
+      charcopy( face, 0, 0, face->lbuf, face->left);
+      renderfield(face);
+      // if (face->opcond != 0) {
+      // renderfield(face);
+      // }
     }
     clearcolor();       // reset terminal colors back to defaults
     disable_raw_mode();  // restore terminal settings before exiting
@@ -436,35 +450,35 @@ int gameloop(field *face) {
     return face->runcond;
 }
 
-struct winsize getwin() {
-    struct winsize w;
-    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
-    return w;
-}
 
 field setfield(int gwidth, int gheight) {
     // &face->w = getwin();
-    struct winsize w = getwin();;
+    // w
+    // struct winsize w = getwin();;
     // ioctl(STDOUT_FILENO, TIOCGWINSZ, &face->w);
 
     field face = {
         .win = getwin(),
         .gwidth = gwidth,
         .gheight = gheight,
+        .xpercent = 50,
+        .ypercent = 50,
          //if gameboard is centered 
-        .ghx = (face.win.ws_col / 2) - (face.gwidth / 2),
-        .px = (face.win.ws_col / 2) - (face.gwidth / 2),
-        .ghy = (face.win.ws_row / 2) - (face.gheight / 2),
-        .py = (face.win.ws_row / 2) - (face.gheight / 2),
-        .ghx1 = face.ghx + 14,
-        .ghx2 = face.ghx + 26,        
+        // .ghx = (face.win.ws_col / (100/ face.xpercent)) - (face.gwidth / 2),
+        // .ghy = (face.win.ws_row / (100/ face.ypercent)) - (face.gheight / 2),
+        // .gpx = (face.win.ws_col / (100/ face.xpercent)) - (face.gwidth / 2),
+        // .gpy = (face.win.ws_row / (100/ face.ypercent)) - (face.gheight / 2),
+        // .gpx = face.ghx,
+        // .gpy = face.ghy,
+        // .ghx1 = face.ghx + 14,
+        // .ghx2 = face.ghx + 26,        
         // .gmx = face.ghx + (face.gwidth - 1), //May be reassigned in middlecol()
-        .gmx = 24 + face.ghx,
-        .gmy = face.ghy + (face.gheight - 1),
-        .gpx = 0,
-        .gpy = 0,
-        .winwidth = face.win.ws_col,
-        .winheight = face.win.ws_row,
+        // .gmx = 24 + face.ghx,
+        // .gmy = face.ghy + (face.gheight - 1),
+        .lpx = 0,
+        .lpy = 0,
+        // .winwidth = face.win.ws_col,
+        // .winheight = face.win.ws_row,
         .runcond = 1,
         .opcond = 0,
         .left = '\x04',
@@ -475,11 +489,13 @@ field setfield(int gwidth, int gheight) {
         0: stopped by user
         2: ??:?
         */
+
     };
+    winpos(&face);
     fgcolor(BLACK);
     bgcolor(YELLOW);
     #ifdef DEBUG
-    printf("gwidth: %d gheight: %d ghx: %d ghy: %d gmx: %d gmy: %d px: %d py: %d gpx: %d gpy: %d\n", face.gwidth, face.gheight, face.ghx, face.ghy, face.gmx, face.gmy, face.px, face.py, face.gpx, face.gpy);
+    printf("gwidth: %d gheight: %d ghx: %d ghy: %d gmx: %d gmy: %d gpx: %d gpy: %d lpx: %d lpy: %d\n", face.gwidth, face.gheight, face.ghx, face.ghy, face.gmx, face.gmy, face.gpx, face.gpy, face.lpx, face.lpy);
     printf("\nBuffer content: lbuf: %s rbuf: %s abuf: %s\n", face.lbuf, face.rbuf, face.abuf);
     #endif
     face.openfield = malloc(sizeof(char) * gwidth * gheight); 
@@ -492,8 +508,8 @@ field setfield(int gwidth, int gheight) {
 }
 
 void indexify(field *face) {
-  face->gpx = face->px - face->ghx;
-  face->gpy = face->py - face->ghy;
+  face->lpx = face->gpx - face->ghx;
+  face->lpy = face->gpy - face->ghy;
 }
 
 void datacols(field *face, int width) {
@@ -516,6 +532,7 @@ void datacols(field *face, int width) {
 }
 
 void scrape(field *face,  int x, int y, unsigned char *value) {
+  // Scrapes data from the field and stores in the left and right buffers
   // *buf = '\0';
   unsigned char bufB[9];
   bufB[9] = '\0';
@@ -539,7 +556,7 @@ void scrape(field *face,  int x, int y, unsigned char *value) {
     printf("scabbed binary: %d\n", fromB);
     printf("scabbed decimal: %d\n", fromD);
   #endif
-  switch (face->gpy) {
+  switch (face->lpy) {
     case 0:
       *value = fromB;
     break;
@@ -557,6 +574,7 @@ void scrape(field *face,  int x, int y, unsigned char *value) {
 }
 
 void charcopy(field *face,  int x, int y, char *buf, unsigned char value) {
+    // snprint formated values to the buffer 
     char bruh[9];
     for (int i = 0; i < 8; i++) {
       bruh[i] = '0' + ((value >> (7 - i)) & 1);

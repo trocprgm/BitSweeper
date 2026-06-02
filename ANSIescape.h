@@ -39,9 +39,10 @@ void chome(void);
 void cpos(int x, int y);
 void cshow(void);
 void chide(void);
+struct winsize getwin(void);
+struct termios orig_termios;
 
 //This header file contains functions for all the ANSI escape codes so that I don't have to constantly fucking look at them
-struct termios orig_termios;
 
 
 void disable_raw_mode() {
@@ -70,9 +71,15 @@ void fgcolor(int red,int green,int blue) {
     printf("\033[38;2;%d;%d;%dm",red,green,blue);
 }
 
+struct winsize getwin() {
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    return w;
+}
 
 void clearterm() {
-    bgcolor(BLACK);
+    // bgcolor(BLACK);
+    clearcolor();
     printf("\033[2J");
 }
     
