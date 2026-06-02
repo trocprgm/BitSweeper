@@ -72,6 +72,7 @@ void fgcolor(int red,int green,int blue) {
 
 
 void clearterm() {
+    bgcolor(BLACK);
     printf("\033[2J");
 }
     

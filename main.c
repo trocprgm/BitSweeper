@@ -26,6 +26,7 @@
 // #define WHITE        0xFF, 0xFF, 0xFF 
 
 typedef struct {
+    struct winsize win;
     const int gwidth, gheight; // width and height of the game field
     int winwidth, winheight;
     int px, py, gpx, gpy, rpy, rpx; // global coordinates (px, py) and game coordinates (x, y)
@@ -41,6 +42,7 @@ typedef struct {
 } field;
 
 void outfield(field *face, const char *filename);
+struct winsize getwin();
 void ss_openfield(field *face, int x, int y, char value);
 void ss_colorfield(field *face, int x, int y, char value);
 void simple_set_1d(field *face, int xypos, char value);
@@ -110,6 +112,38 @@ char simple_get_1d(field *face, int xypos) {
 }
 
 void renderfield(field *face) {
+  // struct winsize w;
+  // ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+  // face->ghx = (w.ws_col / 2) - (face->gwidth / 2);
+  // // face->px = (w.ws_col / 2) - (face->gwidth / 2);
+  // face->ghy = (w.ws_row / 2) - (face->gheight / 2);
+  // // face->py = (w.ws_row / 2) - (face->gheight / 2);
+  // face->ghx1 = face->ghx + 14;
+  // face->ghx2 = face->ghx + 26;        
+  // face->gmx = 24 + face->ghx;
+  // face->gmy = face->ghy + (face->gheight - 1);
+  // // face->gpx = 0;
+  // // face->gpy = 0;
+  // face->winwidth = w.ws_col;
+  // face->winheight = w.ws_row;
+  // 
+  struct winsize w = getwin();
+  if (w.ws_col != face->winwidth || w.ws_row != face->winheight) {
+    clearterm();
+    face->winwidth = w.ws_col;
+    face->winheight = w.ws_row;
+    face->ghx = (w.ws_col / 2) - (face->gwidth / 2);
+    // face->px = (w.ws_col / 2) - (face->gwidth / 2);
+    face->ghy = (w.ws_row / 2) - (face->gheight / 2);
+    // face->py = (w.ws_row / 2) - (face->gheight / 2);
+    face->ghx1 = face->ghx + 14;
+    face->ghx2 = face->ghx + 26;        
+    face->gmx = 24 + face->ghx;
+    face->gmy = face->ghy + (face->gheight - 1);
+    face->px = face->ghx + face->gpx;
+    face->py = face->ghy + face->gpy;
+  }
+
   clearcolor();
   fgcolor(BLUE);
   bgcolor(BLUE);
@@ -221,11 +255,15 @@ char read_escape_sequence(void) {
 void move_cursor(field *face, int dx, int dy) {
     int new_px = face->px + dx;
     int new_py = face->py + dy;
-    
+    #ifdef DEBUG 
+    face->px = new_px;
+    face->py = new_py;
+    #else 
     if (new_px >= face->ghx && new_px <= face->gmx)
         face->px = new_px;
     if (new_py >= face->ghy && new_py <= face->gmy)
         face->py = new_py;
+    #endif  
 }
 
 void player(field *face) {
@@ -398,17 +436,26 @@ int gameloop(field *face) {
     return face->runcond;
 }
 
-field setfield(int gwidth, int gheight) {
+struct winsize getwin() {
     struct winsize w;
     ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    return w;
+}
+
+field setfield(int gwidth, int gheight) {
+    // &face->w = getwin();
+    struct winsize w = getwin();;
+    // ioctl(STDOUT_FILENO, TIOCGWINSZ, &face->w);
+
     field face = {
+        .win = getwin(),
         .gwidth = gwidth,
         .gheight = gheight,
          //if gameboard is centered 
-        .ghx = (w.ws_col / 2) - (face.gwidth / 2),
-        .px = (w.ws_col / 2) - (face.gwidth / 2),
-        .ghy = (w.ws_row / 2) - (face.gheight / 2),
-        .py = (w.ws_row / 2) - (face.gheight / 2),
+        .ghx = (face.win.ws_col / 2) - (face.gwidth / 2),
+        .px = (face.win.ws_col / 2) - (face.gwidth / 2),
+        .ghy = (face.win.ws_row / 2) - (face.gheight / 2),
+        .py = (face.win.ws_row / 2) - (face.gheight / 2),
         .ghx1 = face.ghx + 14,
         .ghx2 = face.ghx + 26,        
         // .gmx = face.ghx + (face.gwidth - 1), //May be reassigned in middlecol()
@@ -416,13 +463,13 @@ field setfield(int gwidth, int gheight) {
         .gmy = face.ghy + (face.gheight - 1),
         .gpx = 0,
         .gpy = 0,
-        .winwidth = w.ws_col,
-        .winheight = w.ws_row,
+        .winwidth = face.win.ws_col,
+        .winheight = face.win.ws_row,
         .runcond = 1,
         .opcond = 0,
         .left = '\x04',
         // .lbuf[33] = 
-        .right = '\xAF'
+        .right = '\xAF',
         /*
         1: running
         0: stopped by user
@@ -533,6 +580,7 @@ int main() {
     #ifdef DEBUG 
     LOG("Starting BitSweeper..%d", 12 );
     #endif
+    // struct winsize w = getwin();
     field face = setfield(37, 3);
     datacols(&face, 3);
     gameloop(&face);

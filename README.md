@@ -16,7 +16,7 @@ make
 ```
 #### Installing without make
 ```
-gcc main.c -o bitsweeper.o
+gcc main.c -o bitsweeper
 ```
 #### debug modes
 ```bash
@@ -31,7 +31,7 @@ make x #executes after build
 If you do weird stuff, the program will do weird stuff. 
 
 ```bash
-./bitsweeper.o
+./bitsweeper
 #executes binary
 make x
 #recompiles and executes
