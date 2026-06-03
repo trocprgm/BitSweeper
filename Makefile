@@ -30,4 +30,5 @@ bear: all
 debug: $(DEPS)
 	$(CC) $(DFLAGS) main.c -o bitsweeper $(LOG)
 	./bitsweeper
+	clear
 
